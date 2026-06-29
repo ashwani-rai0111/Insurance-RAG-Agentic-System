@@ -1,0 +1,23 @@
+# IT Security Policy
+
+## VPN and Network Access
+
+All employees must connect through the company VPN when accessing internal systems from outside the office network. VPN credentials are tied to your corporate SSO account.
+
+Multi-factor authentication (MFA) is required for all VPN connections and cloud service logins.
+
+## Password Requirements
+
+Passwords must be at least 12 characters and include uppercase, lowercase, numbers, and special characters. Passwords must be changed every 90 days.
+
+Do not share passwords or store them in unsecured locations. Use the company-approved password manager.
+
+## Device Security
+
+Company laptops must have full-disk encryption enabled. Install all security patches within 7 days of release.
+
+Report suspected security incidents to security@company.com within 1 hour of discovery.
+
+## Engineering Remote Access
+
+Engineering team members working remotely must use VPN and ensure their development environment meets security baseline requirements documented in the Engineering Wiki.

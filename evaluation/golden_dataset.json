@@ -1,0 +1,142 @@
+[
+  {
+    "question": "Who won the Top Sales Performer award in 2024?",
+    "keywords": ["Frank Miller", "Top Sales Performer", "2024"],
+    "reference_answer": "Frank Miller won the Top Sales Performer award in 2024 for achieving the highest sales figures and demonstrating exceptional sales skills in the Sales department.",
+    "category": "award_lookup",
+    "relevant_entity_ids": ["EMP016", "AWD004"]
+  },
+  {
+    "question": "Who won the Innovation Award in 2025?",
+    "keywords": ["Eva Turner", "Innovation", "2025"],
+    "reference_answer": "Eva Turner won the Innovation Award in 2025 for developing innovative actuarial models that significantly improved risk assessment in the Actuarial department.",
+    "category": "award_lookup",
+    "relevant_entity_ids": ["EMP005", "AWD003"]
+  },
+  {
+    "question": "Who is the head of the Claims department?",
+    "keywords": ["Michael Brown", "Claims"],
+    "reference_answer": "Michael Brown is the head of the Claims department, which is located in Los Angeles and focuses on claims processing and customer support.",
+    "category": "department_lookup",
+    "relevant_entity_ids": ["DEPT003"]
+  },
+  {
+    "question": "Where is the Actuarial department located?",
+    "keywords": ["San Francisco", "Actuarial"],
+    "reference_answer": "The Actuarial department is located in San Francisco. David Wilson is the department head and the focus area is statistical analysis and risk management.",
+    "category": "department_lookup",
+    "relevant_entity_ids": ["DEPT005"]
+  },
+  {
+    "question": "What is the monthly premium for the Comprehensive Health Plan?",
+    "keywords": ["Comprehensive Health Plan", "350"],
+    "reference_answer": "The Comprehensive Health Plan (PLAN001) has a monthly premium of $350.00 with a deductible of $1,500.",
+    "category": "plan_lookup",
+    "relevant_entity_ids": ["PLAN001"]
+  },
+  {
+    "question": "What is the deductible for the Family Health Plan?",
+    "keywords": ["Family Health Plan", "2500"],
+    "reference_answer": "The Family Health Plan has a monthly premium of $600 and a deductible of $2,500.",
+    "category": "plan_lookup",
+    "relevant_entity_ids": ["PLAN004"]
+  },
+  {
+    "question": "What auto insurance product does the company offer?",
+    "keywords": ["AutoGuard", "Auto"],
+    "reference_answer": "The company offers AutoGuard Coverage (PROD002), an auto insurance product with full coverage including liability, collision, and comprehensive protection, with a base premium of $800.",
+    "category": "product_lookup",
+    "relevant_entity_ids": ["PROD002"]
+  },
+  {
+    "question": "What is the base premium for Business Shield Package?",
+    "keywords": ["Business Shield", "1500"],
+    "reference_answer": "The Business Shield Package is a commercial insurance product with a base premium of $1,500, designed for small to mid-sized businesses.",
+    "category": "product_lookup",
+    "relevant_entity_ids": ["PROD004"]
+  },
+  {
+    "question": "What pet insurance product is available?",
+    "keywords": ["PetCare", "Pet"],
+    "reference_answer": "PetCare Insurance (PROD007) is available for pet owners, covering veterinary expenses, accidents, and illnesses with a base premium of $400.",
+    "category": "product_lookup",
+    "relevant_entity_ids": ["PROD007"]
+  },
+  {
+    "question": "Who is the #1 ranked best employee?",
+    "keywords": ["Eva Turner", "rank", "1"],
+    "reference_answer": "Eva Turner is the #1 ranked best employee with a performance rating of 5.0 in the Actuarial department.",
+    "category": "best_employee",
+    "relevant_entity_ids": ["EMP005"]
+  },
+  {
+    "question": "Who are the top 3 best employees?",
+    "keywords": ["Eva Turner", "Frank Miller", "Emily Davis"],
+    "reference_answer": "The top 3 best employees are: 1) Eva Turner (Actuarial, 5.0), 2) Frank Miller (Sales, 5.0), and 3) Emily Davis (Actuarial, 5.0).",
+    "category": "best_employee",
+    "relevant_entity_ids": ["EMP005", "EMP016", "EMP025"]
+  },
+  {
+    "question": "Who won the Outstanding Underwriter award?",
+    "keywords": ["Grace Davis", "Outstanding Underwriter"],
+    "reference_answer": "Grace Davis won the Outstanding Underwriter award in 2024 for exemplary underwriting practices and mentoring new team members in the Underwriting department.",
+    "category": "award_lookup",
+    "relevant_entity_ids": ["EMP007", "AWD006"]
+  },
+  {
+    "question": "Who works in the Claims department and won an excellence award?",
+    "keywords": ["Catherine Lee", "Claims", "Excellence"],
+    "reference_answer": "Catherine Lee works in the Claims department and won the Excellence in Claims Processing award in 2025 for outstanding performance in claims processing and customer satisfaction.",
+    "category": "employee_lookup",
+    "relevant_entity_ids": ["EMP003", "AWD005"]
+  },
+  {
+    "question": "What is Grace Davis's role and department?",
+    "keywords": ["Grace Davis", "Underwriting", "Underwriter"],
+    "reference_answer": "Grace Davis is a Senior Underwriter in the Underwriting department (DEPT002) with employee ID EMP007.",
+    "category": "employee_lookup",
+    "relevant_entity_ids": ["EMP007"]
+  },
+  {
+    "question": "Who is the head of Human Resources?",
+    "keywords": ["Sarah Davis", "Human Resources"],
+    "reference_answer": "Sarah Davis is the head of the Human Resources department, located in Houston, with a focus on employee relations and benefits management.",
+    "category": "department_lookup",
+    "relevant_entity_ids": ["DEPT004"]
+  },
+  {
+    "question": "What travel insurance product does Shieldway offer?",
+    "keywords": ["TravelWise", "Travel"],
+    "reference_answer": "TravelWise Insurance (PROD006) is the travel insurance product, protecting against trip cancellations, medical emergencies, and lost luggage with a base premium of $300.",
+    "category": "product_lookup",
+    "relevant_entity_ids": ["PROD006"]
+  },
+  {
+    "question": "Who won the Excellence in Actuarial Science award in 2024?",
+    "keywords": ["Emily Davis", "Actuarial", "2024"],
+    "reference_answer": "Emily Davis won the Excellence in Actuarial Science award in 2024 for exceptional performance in actuarial analysis and risk assessment.",
+    "category": "award_lookup",
+    "relevant_entity_ids": ["EMP025", "AWD010"]
+  },
+  {
+    "question": "What vision benefit plan is available for employees?",
+    "keywords": ["Vision Coverage Plus", "Vision"],
+    "reference_answer": "Vision Coverage Plus (PLAN003) is available with a monthly premium of $30 and no deductible, covering annual eye exams and discounts on glasses and contact lenses.",
+    "category": "plan_lookup",
+    "relevant_entity_ids": ["PLAN003"]
+  },
+  {
+    "question": "How many employees are in the Sales department?",
+    "keywords": ["Sales", "35"],
+    "reference_answer": "The Sales department has 35 employees and is headed by John Smith in Chicago, with a focus on client acquisition and retention.",
+    "category": "direct_fact",
+    "relevant_entity_ids": ["DEPT001"]
+  },
+  {
+    "question": "Who won the Leadership Award in 2025?",
+    "keywords": ["David Wilson", "Leadership", "2025"],
+    "reference_answer": "David Wilson won the Leadership Award in 2025 for demonstrating exceptional leadership and fostering team collaboration in Human Resources.",
+    "category": "award_lookup",
+    "relevant_entity_ids": ["EMP004", "AWD002"]
+  }
+]

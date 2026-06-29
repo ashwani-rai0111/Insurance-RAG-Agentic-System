@@ -1,0 +1,19 @@
+# HR Policy Handbook
+
+## Paid Time Off (PTO)
+
+All full-time employees receive 20 PTO days per calendar year. PTO accrues monthly at a rate of 1.67 days per month.
+
+Employees may roll over up to 5 unused PTO days into the next calendar year. Any PTO balance exceeding 5 days at year-end will be forfeited unless approved by HR for exceptional circumstances.
+
+PTO requests must be submitted at least 2 weeks in advance through the HR portal. Managers must approve requests within 3 business days.
+
+## Remote Work Policy
+
+Employees in Engineering, Product, and Design departments may work remotely up to 3 days per week. Remote work days must be coordinated with the team and documented in the team calendar.
+
+All remote employees must use company-approved VPN when accessing internal systems. Core collaboration hours are 10:00 AM to 3:00 PM in the employee's local timezone.
+
+## Leave of Absence
+
+Medical leave of up to 12 weeks is available under company policy, consistent with applicable regulations. Contact HR to initiate a leave request.

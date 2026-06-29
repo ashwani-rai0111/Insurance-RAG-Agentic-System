@@ -1,0 +1,26 @@
+# Employee Onboarding SOP
+
+## Day 1 Checklist
+
+1. Report to HR at 9:00 AM to complete paperwork and receive your badge.
+2. IT will provision your laptop and email account by 10:30 AM.
+3. Meet your manager for a team introduction at 11:00 AM.
+4. Complete mandatory compliance training modules by end of day.
+
+## First Week
+
+- Schedule 1:1 meetings with key stakeholders identified by your manager.
+- Review the employee handbook and department-specific documentation.
+- Set up your development environment (Engineering) or CRM access (Sales).
+- Complete benefits enrollment within 5 business days of start date.
+
+## Required Training
+
+All new hires must complete:
+- Information Security Awareness (within 3 days)
+- Anti-Harassment Training (within 7 days)
+- Code of Conduct Acknowledgment (within 3 days)
+
+## IT Setup for Engineering
+
+Engineering hires receive a MacBook Pro with standard dev tools pre-installed. Request additional software licenses through the IT service portal. VPN access is provisioned on Day 1.

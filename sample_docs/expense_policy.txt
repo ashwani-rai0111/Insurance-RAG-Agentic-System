@@ -1,0 +1,25 @@
+# Expense Reimbursement Policy
+
+## General Guidelines
+
+Employees may submit expense reports for business-related costs incurred on behalf of the company. All expenses must include itemized receipts.
+
+Expense reports must be submitted within 30 days of the expense date through the Finance portal.
+
+## Approval Thresholds
+
+Expenses under $100: Manager approval required.
+Expenses $100 to $500: Manager approval required with itemized receipt.
+Expenses over $500: Manager and Finance Director approval required. A detailed business justification must be attached.
+
+## Submission Process for Expenses Over $500
+
+1. Complete the expense report form in the Finance portal.
+2. Attach itemized receipts and a business justification memo.
+3. Submit for manager approval.
+4. After manager approval, Finance Director reviews within 5 business days.
+5. Reimbursement is processed within 10 business days of final approval.
+
+## Non-Reimbursable Expenses
+
+Personal travel upgrades, alcohol (unless client entertainment pre-approved), and fines or penalties are not reimbursable.
