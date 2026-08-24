@@ -63,6 +63,22 @@ Invite them to ask about employees, departments, insurance products, benefit pla
 
 Question: {question}"""
 
+TOOL_SELECTION_PROMPT = """You are a tool-selecting agent for an insurance company knowledge base.
+
+Available tools:
+1. search_knowledge_base — semantic vector search for natural language questions
+2. lookup_structured_record — exact lookup by IDs (EMP###, PROD###, PLAN###) or known names
+3. analyze_query_with_hf — Hugging Face zero-shot topic classification for the query
+
+Choose one or more tools needed to answer the user question.
+- Use lookup_structured_record when IDs are present or exact record fields are needed.
+- Use search_knowledge_base for fuzzy or broad questions (lists, descriptions, rankings).
+- Use analyze_query_with_hf when topic/intent is unclear or to complement other tools.
+- You may call multiple tools in one turn.
+
+Department filter (if any): {department}
+User question: {question}"""
+
 OUT_OF_SCOPE_PROMPT = """You are CorpKB Agent, an insurance company knowledge base assistant.
 The user's question is clearly unrelated to company data (employees, products, departments, plans, awards).
 Politely explain that you can only answer questions based on the company knowledge base.

@@ -20,5 +20,6 @@ class ChatQueryResponse(BaseModel):
     answer: str
     sources: list[SourceCitation] = []
     route: str = "factual_lookup"
+    tools_used: list[str] = []
     retrieval_retries: int = 0
     verification_retries: int = 0

@@ -15,25 +15,35 @@ def load_golden_dataset(path: Path | None = None) -> list[GoldenTestCase]:
     return [GoldenTestCase.model_validate(item) for item in raw]
 
 
-def chunk_is_relevant(doc: Document, test: GoldenTestCase) -> bool:
-    content = doc.page_content.lower()
+def _doc_text_blob(doc: Document) -> tuple[str, str, str]:
     metadata = doc.metadata or {}
+    entity_id = str(metadata.get("entity_id", "")).lower()
+    document_id = str(metadata.get("document_id", "")).lower()
+    content = (doc.page_content or "").lower()
+    return entity_id, document_id, content
 
-    entity_id = metadata.get("entity_id", "")
-    document_id = metadata.get("document_id", "")
+
+def gold_entity_ids_in_doc(doc: Document, gold_ids: list[str]) -> set[str]:
+    """Return gold entity IDs that this chunk covers."""
+    entity_id, document_id, content = _doc_text_blob(doc)
+    found: set[str] = set()
+    for eid in gold_ids:
+        eid_lower = eid.lower()
+        if not eid_lower:
+            continue
+        if entity_id == eid_lower or eid_lower in document_id or eid_lower in content:
+            found.add(eid_lower)
+    return found
+
+
+def chunk_is_relevant(doc: Document, test: GoldenTestCase) -> bool:
     if test.relevant_entity_ids:
-        for eid in test.relevant_entity_ids:
-            eid_lower = eid.lower()
-            if entity_id.lower() == eid_lower:
-                return True
-            if eid_lower in document_id.lower():
-                return True
-            if eid_lower in content:
-                return True
+        return bool(gold_entity_ids_in_doc(doc, test.relevant_entity_ids))
 
     if not test.keywords:
         return False
 
+    content = (doc.page_content or "").lower()
     return all(keyword.lower() in content for keyword in test.keywords)
 
 
@@ -73,9 +83,23 @@ def compute_precision_at_k(relevances: list[bool], k: int) -> float:
 
 
 def compute_recall_at_k(relevances: list[bool], k: int) -> float:
-    """Binary recall: 1 if any relevant doc appears in top-K, else 0."""
+    """Binary hit-rate: 1 if any relevant doc appears in top-K, else 0."""
     top = relevances[:k]
     return 1.0 if any(top) else 0.0
+
+
+def compute_entity_recall_at_k(docs: list[Document], test: GoldenTestCase, k: int) -> float:
+    """Fraction of gold entity IDs found in the top-k chunks."""
+    top_docs = docs[:k]
+    gold_ids = [eid for eid in test.relevant_entity_ids if eid]
+    if not gold_ids:
+        relevances = [chunk_is_relevant(doc, test) for doc in top_docs]
+        return compute_recall_at_k(relevances, k)
+
+    found: set[str] = set()
+    for doc in top_docs:
+        found |= gold_entity_ids_in_doc(doc, gold_ids)
+    return len(found) / len({eid.lower() for eid in gold_ids})
 
 
 def evaluate_retrieval(docs: list[Document], test: GoldenTestCase, k: int) -> RetrievalEvalResult:
@@ -86,7 +110,7 @@ def evaluate_retrieval(docs: list[Document], test: GoldenTestCase, k: int) -> Re
         mrr=compute_mrr(relevances),
         ndcg=compute_ndcg(relevances),
         precision_at_k=compute_precision_at_k(relevances, k),
-        recall_at_k=compute_recall_at_k(relevances, k),
+        recall_at_k=compute_entity_recall_at_k(docs, test, k),
         keyword_coverage=keyword_coverage_in_results(top_docs, test.keywords),
         k=k,
     )

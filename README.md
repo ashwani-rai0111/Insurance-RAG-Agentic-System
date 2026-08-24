@@ -5,8 +5,9 @@ Insurance company knowledge base AI assistant with agentic RAG. Query employees,
 ## Tech Stack
 
 - **FastAPI** — REST API
-- **LangChain** — document loading, chunking, embeddings
-- **LangGraph** — multi-step agent workflow (classify → retrieve → grade → generate → verify)
+- **LangChain** — document loading, chunking, embeddings wrappers, tools
+- **LangGraph** — multi-step agent workflow (classify → tools → grade → generate → verify)
+- **LlamaIndex** — hybrid RAG indexing/retrieval (`VectorStoreIndex` over Chroma)
 - **PyTorch / sentence-transformers** — local embeddings and reranking
 - **Chroma** — vector store
 - **OpenAI** — answer generation

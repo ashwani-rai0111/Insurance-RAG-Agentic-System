@@ -16,4 +16,6 @@ class AgentState(TypedDict):
     retrieval_retries: int
     verification_retries: int
     citations_valid: bool
+    tools_used: list[str]
+    step_timings: dict[str, float]
     messages: Annotated[list, add_messages]

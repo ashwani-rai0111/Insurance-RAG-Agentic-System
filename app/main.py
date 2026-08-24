@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from app.api.routes import chat, data, documents
 from app.config import settings
 from app.retrieval.embeddings import warmup_embeddings
+from app.retrieval.pinecone_client import ensure_pinecone_index
 from app.retrieval.reranker import warmup_reranker
 from app.retrieval.vectorstore import get_vector_stats
 
@@ -39,6 +40,9 @@ def _maybe_ingest_synthetic_on_startup() -> None:
 async def lifespan(app: FastAPI):
     settings.chroma_path.mkdir(parents=True, exist_ok=True)
     settings.upload_path.mkdir(parents=True, exist_ok=True)
+    settings.audio_output_path.mkdir(parents=True, exist_ok=True)
+    if settings.uses_pinecone:
+        ensure_pinecone_index()
     logger.info("Warming up embedding and reranker models...")
     warmup_embeddings()
     warmup_reranker()
@@ -52,7 +56,7 @@ app = FastAPI(
     description=(
         "Insurance company knowledge base API with agentic RAG. "
         "Query employees, departments, insurance products, benefit plans, and awards "
-        "from synthetic structured data stored in Chroma."
+        "from synthetic structured data stored in Pinecone or Chroma."
     ),
     version="2.0.0",
     lifespan=lifespan,
@@ -70,6 +74,8 @@ async def health():
         "status": "ok",
         "service": "corpkb-agent",
         "version": "2.0.0",
+        "vector_backend": settings.vector_backend,
+        "embedding_model": settings.embedding_model,
         "vector_chunks": stats["total_chunks"],
         "data_source": "synthetic_insurance",
     }

@@ -7,6 +7,9 @@ class GoldenTestCase(BaseModel):
     reference_answer: str
     category: str
     relevant_entity_ids: list[str] = Field(default_factory=list)
+    expected_route: str = "factual_lookup"
+    should_refuse: bool = False
+    notes: str = ""
 
 
 class RetrievalEvalResult(BaseModel):
@@ -23,3 +26,18 @@ class AnswerEvalResult(BaseModel):
     completeness: float
     relevance: float
     generated_answer: str
+
+
+class RagasEvalResult(BaseModel):
+    faithfulness: float | None = None
+    answer_relevancy: float | None = None
+    context_precision: float | None = None
+    context_recall: float | None = None
+    factual_correctness: float | None = None
+    route: str = ""
+    route_match: bool = False
+    refused: bool = False
+    refusal_correct: bool = False
+    citations_valid: bool = False
+    latency_ms: float = 0.0
+    generated_answer: str = ""

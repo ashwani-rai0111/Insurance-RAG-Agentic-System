@@ -23,13 +23,18 @@ def get_vectorstore() -> Chroma:
 
 
 def clear_vectorstore() -> None:
-    """Remove all vectors and reset the cached Chroma client."""
+    """Remove all vectors and reset cached clients."""
     from app.retrieval import embeddings as emb_mod
+    from app.retrieval import llamaindex_store as llama_mod
     from app.retrieval import reranker as rerank_mod
 
     get_vectorstore.cache_clear()
     emb_mod.get_embeddings.cache_clear()
     rerank_mod.get_reranker.cache_clear()
+    llama_mod.clear_llama_store()
+
+    if settings.uses_pinecone:
+        return
 
     if settings.chroma_path.exists():
         shutil.rmtree(settings.chroma_path)
@@ -39,8 +44,20 @@ def clear_vectorstore() -> None:
 def add_documents(chunks: list[Document]) -> int:
     if not chunks:
         return 0
+
+    if settings.use_llamaindex_retrieval and settings.uses_pinecone:
+        from app.retrieval.llamaindex_store import add_llama_documents
+
+        return add_llama_documents(chunks)
+
     vectorstore = get_vectorstore()
     vectorstore.add_documents(chunks)
+
+    if settings.use_llamaindex_retrieval:
+        from app.retrieval.llamaindex_store import add_llama_documents
+
+        add_llama_documents(chunks)
+
     return len(chunks)
 
 
@@ -50,6 +67,11 @@ def similarity_search(
     k: int | None = None,
     department: str | None = None,
 ) -> list[Document]:
+    if settings.use_llamaindex_retrieval:
+        from app.retrieval.llamaindex_store import llama_similarity_search
+
+        return llama_similarity_search(query, k=k, department=department)
+
     k = k or settings.top_k_retrieve
     vectorstore = get_vectorstore()
 
@@ -63,6 +85,9 @@ def similarity_search(
 
 
 def list_documents_metadata() -> list[dict[str, Any]]:
+    if settings.uses_pinecone:
+        return []
+
     vectorstore = get_vectorstore()
     collection = vectorstore._collection
     result = collection.get(include=["metadatas"])
@@ -92,6 +117,11 @@ def list_documents_metadata() -> list[dict[str, Any]]:
 
 
 def get_vector_stats() -> dict:
+    if settings.uses_pinecone:
+        from app.retrieval.pinecone_client import get_pinecone_stats
+
+        return get_pinecone_stats()
+
     vectorstore = get_vectorstore()
     collection = vectorstore._collection
     result = collection.get(include=["metadatas"])

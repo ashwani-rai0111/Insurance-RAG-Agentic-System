@@ -26,6 +26,7 @@ async def query_chat(request: ChatQueryRequest):
         answer=result["answer"],
         sources=sources,
         route=result.get("route", "factual_lookup"),
+        tools_used=result.get("tools_used", []),
         retrieval_retries=result.get("retrieval_retries", 0),
         verification_retries=result.get("verification_retries", 0),
     )
