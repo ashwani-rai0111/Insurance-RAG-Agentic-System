@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>CorpKB Agent — Interview Guide</title>
+<style>
+  @page { size: A4; margin: 14mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: Inter, Helvetica, Arial, sans-serif;
+    color: #222;
+    font-size: 11px;
+    line-height: 1.42;
+    margin: 0;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; color: #111; }
+  .sub { color: #2b6cb0; font-size: 12px; margin-bottom: 10px; }
+  h2 {
+    font-size: 13.5px;
+    letter-spacing: 0.04em;
+    border-bottom: 1.5px solid #2b6cb0;
+    padding-bottom: 3px;
+    margin: 16px 0 8px;
+    color: #111;
+  }
+  h3 { font-size: 12px; margin: 10px 0 4px; color: #1a365d; }
+  p { margin: 0 0 7px; }
+  ul, ol { margin: 2px 0 8px 18px; padding: 0; }
+  li { margin-bottom: 3px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 10.5px; }
+  th, td { border: 1px solid #d0d7de; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #f0f4f8; color: #1a365d; }
+  code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; }
+  .box {
+    background: #f6f8fb;
+    border-left: 3px solid #2b6cb0;
+    padding: 8px 10px;
+    margin: 8px 0 12px;
+  }
+  .say { background: #fff8e8; border-left: 3px solid #c9a227; padding: 8px 10px; margin: 6px 0 10px; }
+  .flow { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; white-space: pre-wrap; background: #f6f8fb; padding: 8px 10px; }
+  .avoid { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>CorpKB Agent — Interview Guide</h1>
+<div class="sub">Insurance Knowledge Base AI · Agentic RAG Q&amp;A · LangGraph · Pinecone · OpenAI</div>
+<p>Use this as a speaking script. Numbers below match what you actually built. Do not invent SageMaker or Bedrock for this project.</p>
+
+<h2>1. One-minute pitch</h2>
+<div class="say">
+<strong>Say this:</strong> I built an agentic RAG Q&amp;A system for an insurance knowledge base — employees, products, departments, plans, and awards. Users ask in natural language (or voice) and get grounded, cited answers. A LangGraph agent classifies the query, retrieves from Pinecone with OpenAI embeddings, reranks locally, LLM-grades chunks, generates the answer, then verifies citations. I also added RAGAS/MRR evaluation and cut latency by parallelizing grading and skipping redundant LLM hops.
+</div>
+
+<h2>2. Problem and why not basic RAG</h2>
+<ul>
+  <li>Basic RAG = embed query → top-k chunks → generate. It fails on greetings, out-of-scope questions, noisy retrieval, and hallucinations.</li>
+  <li>This system is <strong>agentic</strong>: it routes, can rewrite, filters context, and checks grounding before the user sees the answer.</li>
+  <li>Domain: synthetic insurance company KB (plus optional PDF/DOCX/TXT upload).</li>
+</ul>
+
+<h2>3. Tech stack (current)</h2>
+<table class="avoid">
+  <tr><th>Layer</th><th>What we use</th></tr>
+  <tr><td>Orchestration</td><td>LangGraph (LangChain tools/docs)</td></tr>
+  <tr><td>LLM</td><td>OpenAI gpt-4o-mini (answers + grading + classify)</td></tr>
+  <tr><td>Embeddings</td><td>OpenAI text-embedding-3-small, 1536 dims</td></tr>
+  <tr><td>Vector DB</td><td>Pinecone (index <span class="mono">corpkb</span>, AWS us-east-1). Chroma fallback</td></tr>
+  <tr><td>Index / retrieve</td><td>LlamaIndex VectorStoreIndex when enabled</td></tr>
+  <tr><td>Rerank</td><td>Local cross-encoder ms-marco-MiniLM-L-6-v2 (sentence-transformers / PyTorch)</td></tr>
+  <tr><td>API / UI</td><td>FastAPI + Gradio chat (7860) + Gradio eval dashboard (7861)</td></tr>
+  <tr><td>Voice</td><td>Whisper whisper-1 (STT), tts-1 voice alloy (TTS)</td></tr>
+  <tr><td>Eval</td><td>MRR, nDCG, P@k, R@k, keyword coverage, LLM-as-judge, RAGAS</td></tr>
+</table>
+<p>README still mentions older Chroma-first defaults. <strong>Interview truth:</strong> embeddings = OpenAI, vector DB = Pinecone.</p>
+
+<h2>4. End-to-end pipeline</h2>
+<div class="flow">Question
+  → classify_query          (LLM route)
+  → rewrite_query           (only if needs_clarification)
+  → execute_tools / retrieve (embed + Pinecone + rerank)
+  → grade_documents         (LLM score 0–1 per chunk, parallel)
+  → generate_answer         (LLM, context only)
+  → verify_citations        (heuristic first, else LLM yes/no)
+  → reply (+ optional TTS)</div>
+<p><strong>Routes:</strong> factual_lookup · procedural · needs_clarification · greeting_or_meta · out_of-scope</p>
+<ul>
+  <li>Greeting → <span class="mono">DIRECT_ANSWER</span> (no retrieval)</li>
+  <li>Out of scope → polite refuse (no retrieval)</li>
+  <li>Factual / procedural → <strong>fast path</strong>: skip tool-selection LLM, call <span class="mono">search_knowledge_base</span> directly</li>
+</ul>
+
+<h2>5. Retrieval in detail</h2>
+<ol>
+  <li><strong>Chunking:</strong> RecursiveCharacterTextSplitter, chunk 512, overlap 50.</li>
+  <li><strong>Embed:</strong> query (and docs at ingest) with text-embedding-3-small.</li>
+  <li><strong>Search:</strong> Pinecone top-k (settings: retrieve 10 default; your .env used 7).</li>
+  <li><strong>Rerank:</strong> cross-encoder scores query–chunk pairs, keep top-k (default 5; your .env used 4).</li>
+  <li><strong>Grade:</strong> LLM scores each remaining chunk 0–1. Keep if ≥ 0.5. Parallelism = 4.</li>
+  <li>If none pass → retry retrieve up to 2 times, then generate anyway.</li>
+</ol>
+<p><strong>Tools (when not on fast path):</strong> search_knowledge_base · lookup_structured_record · analyze_query_with_hf (BART MNLI zero-shot).</p>
+
+<h3>Grade prompt (memorize)</h3>
+<div class="box">
+You are a relevance grader. Score whether the document chunk is relevant to answering the question.<br/>
+Respond with ONLY a number between 0 and 1 (e.g., 0.85).<br/>
+Question: {question}<br/>
+Document chunk: {chunk}  ← first 1000 chars
+</div>
+
+<h2>6. The 8 agent prompts</h2>
+<table class="avoid">
+  <tr><th>Prompt</th><th>Job</th><th>Typical factual Q?</th></tr>
+  <tr><td>CLASSIFY</td><td>Pick one route</td><td>Yes</td></tr>
+  <tr><td>REWRITE</td><td>Expand vague / first-name queries</td><td>Only if unclear</td></tr>
+  <tr><td>TOOL_SELECTION</td><td>Pick tools</td><td>Skipped on factual fast path</td></tr>
+  <tr><td>GRADE</td><td>Score each chunk</td><td>Yes, once per chunk</td></tr>
+  <tr><td>GENERATE</td><td>Answer from context only</td><td>Yes</td></tr>
+  <tr><td>VERIFY</td><td>Grounded yes/no</td><td>If heuristic unsure</td></tr>
+  <tr><td>DIRECT_ANSWER</td><td>Hello / meta</td><td>No</td></tr>
+  <tr><td>OUT_OF_SCOPE</td><td>Refuse weather/sports etc.</td><td>No</td></tr>
+</table>
+<p>Common path today: <strong>classify + grade×N + generate</strong> (+ verify if needed) = 3–4 prompt types.</p>
+
+<h2>7. Citation verify (quality gate, not eval)</h2>
+<ul>
+  <li><span class="mono">ENABLE_CITATION_VERIFY=true</span> — still on.</li>
+  <li><strong>Heuristic first:</strong> refusal language, source_id in answer, or ≥70% of long answer tokens appear in retrieved context → pass in ~0s (no LLM).</li>
+  <li>≤25% overlap → fail and may regenerate (max 2 verify retries).</li>
+  <li>Unsure → LLM: yes if facts are in context; no only if invented names/numbers.</li>
+</ul>
+<p><strong>Eval vs live gates:</strong> dashboard measures quality offline. Grade + verify protect each live answer.</p>
+
+<h2>8. Latency — what you optimized</h2>
+<p>Bottleneck was <strong>sequential OpenAI calls</strong>, not the MacBook. Pinecone/embed ~100–300ms; local rerank ~0.5–1.5s; each LLM hop ~0.5–2s.</p>
+<ul>
+  <li><strong>Parallel grade:</strong> 4 chunk scores at once instead of 4 serial calls.</li>
+  <li><strong>Fast factual path:</strong> no tool-selection LLM when route is already factual/procedural.</li>
+  <li><strong>Verify short-circuit:</strong> skip LLM when heuristic is confident.</li>
+  <li><strong>Step timings</strong> in UI: classify · retrieve · grade · generate · verify.</li>
+</ul>
+<div class="say">Example after fix: ~8.3s | classify 1.1s · retrieve 3.5s · grade 1.0s · generate 2.8s · verify 0.0s. Grade dropped; verify 0.0s = heuristic pass, still checked.</div>
+
+<h2>9. Evaluation (professional RAG story)</h2>
+<p>Golden set ~40 cases: award, employee, product, plan, multi-hop, comparison, ambiguous, out_of_scope, unanswerable, noisy, greeting. Fields include expected_route, should_refuse, relevant_entity_ids.</p>
+<table class="avoid">
+  <tr><th>Suite</th><th>Metrics</th><th>Cost</th></tr>
+  <tr><td>Retrieval</td><td>MRR, nDCG, Precision@k, Recall@k (entity IDs), keyword coverage</td><td>Embeddings only (~1 call/question)</td></tr>
+  <tr><td>Answer judge</td><td>Accuracy / completeness / relevance (1–5)</td><td>Full agent + judge LLM</td></tr>
+  <tr><td>RAGAS</td><td>Faithfulness, answer relevancy, context precision/recall, factual correctness + route/refusal/citation/latency</td><td>Largest (many LLM calls)</td></tr>
+</table>
+<p><strong>Claimed retrieval result:</strong> ~0.87 MRR, ~95% keyword coverage. Mean latency on RAGAS is <strong>agent answer time</strong>, not judge time.</p>
+<p>RAGAS embeddings must be LangChain OpenAI wrapped in LangchainEmbeddingsWrapper (native RAGAS OpenAIEmbeddings lacked embed_query).</p>
+
+<h3>Metric one-liners</h3>
+<ul>
+  <li><strong>MRR:</strong> how high the first relevant hit is (1/rank).</li>
+  <li><strong>nDCG:</strong> ranking quality; earlier relevant hits score more.</li>
+  <li><strong>Precision@k:</strong> of top-k, how many were relevant.</li>
+  <li><strong>Recall@k:</strong> fraction of gold entity IDs found in top-k.</li>
+  <li><strong>Faithfulness:</strong> answer supported by retrieved context (no invented claims).</li>
+  <li><strong>Answer relevancy:</strong> answer stays on the question.</li>
+  <li><strong>Context precision / recall:</strong> retrieved context is useful / complete enough.</li>
+</ul>
+
+<h2>10. Voice</h2>
+<ul>
+  <li>Ask: microphone → <strong>whisper-1</strong> transcript → same RAG agent → text answer.</li>
+  <li>Speak answer: <strong>tts-1</strong>, voice <strong>alloy</strong>. Not GPT-4o-mini TTS.</li>
+  <li>UI latency for voice = STT + agent (TTS after text is ready).</li>
+</ul>
+
+<h2>11. Key config to remember</h2>
+<table class="avoid">
+  <tr><th>Setting</th><th>Value</th></tr>
+  <tr><td>LLM / judge</td><td>gpt-4o-mini</td></tr>
+  <tr><td>Embed</td><td>text-embedding-3-small, 1536</td></tr>
+  <tr><td>Vector</td><td>Pinecone index corpkb</td></tr>
+  <tr><td>Chunk / overlap</td><td>512 / 50</td></tr>
+  <tr><td>Top-k retrieve / rerank</td><td>10 / 5 (or 7 / 4 in your env)</td></tr>
+  <tr><td>Grade threshold</td><td>0.5</td></tr>
+  <tr><td>Grade parallelism</td><td>4</td></tr>
+  <tr><td>Skip tool select (factual)</td><td>true</td></tr>
+  <tr><td>Citation verify</td><td>true</td></tr>
+  <tr><td>Max retrieve / verify retries</td><td>2 / 2</td></tr>
+</table>
+
+<h2>12. APIs and how to run</h2>
+<ul>
+  <li><span class="mono">POST /api/v1/chat/query</span> — ask a question</li>
+  <li><span class="mono">POST /api/v1/documents/upload</span> — PDF/DOCX/TXT</li>
+  <li>Chat UI: <span class="mono">python gradio_app.py</span> → 127.0.0.1:7860</li>
+  <li>Eval UI: <span class="mono">python eval_app.py</span> → 127.0.0.1:7861</li>
+</ul>
+
+<h2>13. Likely interview Q&amp;A</h2>
+<p><strong>Have you built production RAG? Stack?</strong><br/>
+Yes. Insurance RAG: OpenAI embeddings, Pinecone, LangGraph, rerank + grade. At work I also shipped RAG assistants (~80% fewer tokens vs stuffing the whole KB).</p>
+<p><strong>Why Pinecone vs Chroma?</strong><br/>
+Chroma is local/dev. Pinecone is managed, scales, serverless index. We kept Chroma as fallback.</p>
+<p><strong>Why rerank and also grade?</strong><br/>
+Rerank is a cheap local score for ordering. Grade is an LLM check that this chunk can answer <em>this</em> question. Different jobs.</p>
+<p><strong>Why keep grade + verify if you have RAGAS?</strong><br/>
+RAGAS is offline on a golden set. Live gates protect the next user question. We made gates faster, we did not delete them.</p>
+<p><strong>verify 0.0s — is verify off?</strong><br/>
+No. Heuristic passed; no extra OpenAI call. Still a verify step.</p>
+<p><strong>Audio model?</strong><br/>
+whisper-1 and tts-1 (alloy). Chat model is gpt-4o-mini.</p>
+<p><strong>How did you cut latency?</strong><br/>
+Profiled per node. Parallelized I/O-bound grade calls, skipped tool-select LLM on known factual routes, heuristic short-circuit on verify.</p>
+<p><strong>Hallucinations?</strong><br/>
+Generate is context-only; refuse if not in KB. Verify catches invented names/numbers. Out-of-scope route refuses weather/sports.</p>
+<p><strong>What would you do next?</strong><br/>
+Stream tokens, batch grade in one LLM call, cache embeddings, hybrid BM25+dense, more golden cases, maybe smaller classify model.</p>
+
+<h2>14. Honest limits</h2>
+<ul>
+  <li>This repo uses <strong>synthetic</strong> insurance data + optional uploads — say “end-to-end RAG system,” and separately mention SignYards production RAG if asked about production.</li>
+  <li>No SageMaker. Bedrock is not the LLM path here (OpenAI is).</li>
+  <li>README is slightly stale vs Pinecone/OpenAI embeddings.</li>
+  <li>Latency still ~8s on factual questions: retrieve + generate still dominate.</li>
+</ul>
+
+<h2>15. 30-second architecture close</h2>
+<div class="say">
+LangGraph agent, not a single prompt. Retrieve with OpenAI embeddings and Pinecone, rerank locally, LLM-grade context, generate grounded answers, verify citations. Evaluate with MRR/nDCG and RAGAS. Same pipeline for text and voice.
+</div>
+
+</body>
+</html>
