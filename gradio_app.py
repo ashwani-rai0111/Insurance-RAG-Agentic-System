@@ -2,10 +2,11 @@
 
 import logging
 import time
+from collections.abc import Iterator
 
 import gradio as gr
 
-from app.agent.graph import run_agent
+from app.agent.graph import stream_agent
 from app.config import settings
 from app.retrieval.embeddings import warmup_embeddings
 from app.retrieval.pinecone_client import ensure_pinecone_index
@@ -54,89 +55,118 @@ def _normalize_department(department: str | None) -> str | None:
     return None
 
 
-def _run_query(message: str, department: str | None) -> dict:
+def _compose_reply(result: dict) -> str:
+    answer = result.get("answer", "")
+    sources_md = _format_sources(result.get("sources", []))
+    route = result.get("route", "")
+    tools_used = result.get("tools_used", [])
+    full_reply = answer
+    if sources_md:
+        full_reply += f"\n\n---\n{sources_md}"
+    if tools_used:
+        full_reply += f"\n\n*Tools used: {', '.join(tools_used)}*"
+    if route:
+        full_reply += f"\n\n*Route: {route}*"
+    return full_reply
+
+
+def _history_snapshot(history: list) -> list:
+    return [dict(item) for item in history]
+
+
+def _stream_reply(message: str, department: str | None, history: list):
+    """Yield (history, status_label, final_event) as the answer is written."""
+    history.append({"role": "assistant", "content": ""})
     if not settings.openai_api_key:
-        return {"error": "OPENAI_API_KEY is not set in `.env`."}
+        history[-1]["content"] = "Error: OPENAI_API_KEY is not set in `.env`."
+        yield _history_snapshot(history), LATENCY_IDLE, None
+        return
 
-    dept = _normalize_department(department)
+    visible = ""
+    final = None
     try:
-        result = run_agent(message, department=dept)
-        answer = result.get("answer", "")
-        sources_md = _format_sources(result.get("sources", []))
-        route = result.get("route", "")
-        tools_used = result.get("tools_used", [])
-        full_reply = answer
-        if sources_md:
-            full_reply += f"\n\n---\n{sources_md}"
-        if tools_used:
-            full_reply += f"\n\n*Tools used: {', '.join(tools_used)}*"
-        if route:
-            full_reply += f"\n\n*Route: {route}*"
-        return {
-            "answer": answer,
-            "full_reply": full_reply,
-            "step_timings": result.get("step_timings") or {},
-            "latency_ms": float(result.get("latency_ms", 0.0)),
-        }
+        for event in stream_agent(message, department=_normalize_department(department)):
+            event_type = event["type"]
+            if event_type == "status":
+                label = event.get("label") or "Working…"
+                if not visible:
+                    history[-1]["content"] = f"*{label}*"
+                yield _history_snapshot(history), label, None
+            elif event_type == "token":
+                visible += event.get("text") or ""
+                history[-1]["content"] = visible
+                yield _history_snapshot(history), "Writing the answer…", None
+            elif event_type == "reset":
+                visible = ""
+                history[-1]["content"] = "*Rewriting the answer…*"
+                yield _history_snapshot(history), "Rewriting the answer…", None
+            elif event_type == "done":
+                final = event
     except Exception as exc:
-        return {"error": str(exc)}
+        history[-1]["content"] = f"Error: {exc}"
+        yield _history_snapshot(history), LATENCY_IDLE, None
+        return
+
+    if final is None:
+        history[-1]["content"] = visible or "Error: the assistant returned no answer."
+        yield _history_snapshot(history), LATENCY_IDLE, None
+        return
+
+    history[-1]["content"] = _compose_reply(final)
+    yield _history_snapshot(history), None, final
 
 
-def chat(message: str, history: list, department: str | None) -> tuple[str, list, str]:
+def chat(message: str, history: list, department: str | None) -> Iterator[tuple[str, list, str]]:
     if not message.strip():
-        return "", history, LATENCY_IDLE
+        yield "", history, LATENCY_IDLE
+        return
 
     history = list(history or [])
-    started = time.perf_counter()
-    result = _run_query(message, department)
-    elapsed_ms = (time.perf_counter() - started) * 1000.0
-    full_reply = result.get("full_reply") or f"Error: {result.get('error', 'Unknown error')}"
-    step_timings = result.get("step_timings") or {}
-
     history.append({"role": "user", "content": message})
-    history.append({"role": "assistant", "content": full_reply})
-    return "", history, _format_latency(elapsed_ms, step_timings)
+    started = time.perf_counter()
+    for updated, label, final in _stream_reply(message, department, history):
+        if final is None:
+            yield "", updated, label
+            continue
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        yield "", updated, _format_latency(elapsed_ms, final.get("step_timings") or {})
 
 
 def voice_chat(
     audio_path: str | None,
     history: list,
     department: str | None,
-) -> tuple[list, str, str | None, str]:
+) -> Iterator[tuple[list, str, str | None, str]]:
     history = list(history or [])
     started = time.perf_counter()
 
     if not audio_path:
-        return history, "No audio recorded — please try again.", None, LATENCY_IDLE
+        yield history, "No audio recorded — please try again.", None, LATENCY_IDLE
+        return
 
     try:
         transcript = transcribe_audio(audio_path)
     except Exception as exc:
         elapsed_ms = (time.perf_counter() - started) * 1000.0
-        return history, f"Transcription error: {exc}", None, _format_latency(elapsed_ms)
+        yield history, f"Transcription error: {exc}", None, _format_latency(elapsed_ms)
+        return
 
-    result = _run_query(transcript, department)
-    if "error" in result:
-        history.append({"role": "user", "content": f"[Voice] {transcript}"})
-        history.append({"role": "assistant", "content": f"Error: {result['error']}"})
-        elapsed_ms = (time.perf_counter() - started) * 1000.0
-        return history, transcript, None, _format_latency(elapsed_ms)
-
-    full_reply = result["full_reply"]
     history.append({"role": "user", "content": f"[Voice] {transcript}"})
-    history.append({"role": "assistant", "content": full_reply})
+    for updated, label, event in _stream_reply(transcript, department, history):
+        if event is None:
+            yield updated, transcript, None, label
+            continue
 
-    # Capture answer-ready latency before TTS so the status reflects time-to-text-answer.
-    elapsed_ms = (time.perf_counter() - started) * 1000.0
-    latency_label = _format_latency(elapsed_ms, result.get("step_timings") or {})
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        latency_label = _format_latency(elapsed_ms, event.get("step_timings") or {})
+        yield updated, transcript, None, latency_label
 
-    audio_out = None
-    try:
-        audio_out = synthesize_speech(result["answer"])
-    except Exception as exc:
-        logger.warning("TTS failed: %s", exc)
-
-    return history, transcript, audio_out, latency_label
+        audio_out = None
+        try:
+            audio_out = synthesize_speech(event.get("answer") or "")
+        except Exception as exc:
+            logger.warning("TTS failed: %s", exc)
+        yield updated, transcript, audio_out, latency_label
 
 
 def build_ui() -> gr.Blocks:

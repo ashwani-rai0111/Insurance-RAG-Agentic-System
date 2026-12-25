@@ -17,6 +17,7 @@ from llama_index.core.vector_stores import (
 )
 
 from app.config import settings
+from app.retrieval.timing import time_stage
 
 logger = logging.getLogger(__name__)
 
@@ -157,8 +158,15 @@ def llama_similarity_search(
     department: str | None = None,
 ) -> list[Document]:
     """Retrieve top-k nodes via LlamaIndex and return LangChain Documents."""
+    from llama_index.core.schema import QueryBundle
+
     k = k or settings.top_k_retrieve
-    index = get_llama_index()
+    with time_stage("retrieve.index"):
+        index = get_llama_index()
+    with time_stage("retrieve.embed_client"):
+        embed_model = get_embed_model()
+    with time_stage("retrieve.embed"):
+        embedding = embed_model.get_query_embedding(query)
 
     filters = None
     if department:
@@ -172,8 +180,15 @@ def llama_similarity_search(
             ]
         )
 
-    retriever = index.as_retriever(similarity_top_k=k, filters=filters)
-    results = retriever.retrieve(query)
+    with time_stage("retrieve.vector_query"):
+        retriever = index.as_retriever(similarity_top_k=k, filters=filters)
+        results = retriever.retrieve(QueryBundle(query_str=query, embedding=embedding))
+
+    logger.info(
+        "retrieval vector search k=%d hits=%d",
+        k,
+        len(results),
+    )
 
     documents: list[Document] = []
     for hit in results:

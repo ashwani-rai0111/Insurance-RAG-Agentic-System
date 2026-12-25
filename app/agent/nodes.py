@@ -21,6 +21,7 @@ from app.agent.tools.registry import AGENT_TOOLS, run_tool
 from app.agent.tools.structured_lookup import lookup_structured_data
 from app.agent.tools.vector_search import search_knowledge_base
 from app.config import settings
+from app.retrieval.timing import retrieval_timer, time_stage
 
 logger = logging.getLogger(__name__)
 
@@ -90,11 +91,12 @@ def _is_short_person_lookup(question: str) -> bool:
     return bool(_PERSON_LOOKUP.match(question.strip()))
 
 
-def _get_llm() -> ChatOpenAI:
+def _get_llm(*, streaming: bool = False) -> ChatOpenAI:
     return ChatOpenAI(
         model=settings.llm_model,
         api_key=settings.openai_api_key or None,
         temperature=0,
+        streaming=streaming,
     )
 
 
@@ -157,7 +159,7 @@ def rewrite_query(state: AgentState) -> dict:
 
 
 def direct_answer(state: AgentState) -> dict:
-    llm = _get_llm()
+    llm = _get_llm(streaming=True)
     response = llm.invoke(DIRECT_ANSWER_PROMPT.format(question=state["question"]))
     return {
         "answer": response.content.strip(),
@@ -167,7 +169,7 @@ def direct_answer(state: AgentState) -> dict:
 
 
 def out_of_scope_answer(state: AgentState) -> dict:
-    llm = _get_llm()
+    llm = _get_llm(streaming=True)
     response = llm.invoke(OUT_OF_SCOPE_PROMPT.format(question=state["question"]))
     return {
         "answer": response.content.strip(),
@@ -213,7 +215,8 @@ def _direct_retrieve(query: str, department: str | None) -> tuple[list[Document]
     documents, tools_used = _fallback_vector_search(query, department)
 
     if not documents:
-        structured_raw = lookup_structured_data(query)
+        with time_stage("retrieve.structured"):
+            structured_raw = lookup_structured_data(query)
         structured_docs = _text_to_documents(
             structured_raw, tool_name="lookup_structured_record", query=query
         )
@@ -225,6 +228,14 @@ def _direct_retrieve(query: str, department: str | None) -> tuple[list[Document]
 
 
 def execute_tools(state: AgentState) -> dict:
+    with retrieval_timer() as timer:
+        result = _execute_tools(state)
+    breakdown = {name: round(ms) for name, ms in timer.ms.items()}
+    logger.info("retrieve breakdown ms=%s", breakdown)
+    return {**result, "step_timings": dict(timer.ms)}
+
+
+def _execute_tools(state: AgentState) -> dict:
     query = state.get("rewritten_question") or state["question"]
     department = state.get("department") or ""
     route = state.get("route", "")
@@ -239,13 +250,14 @@ def execute_tools(state: AgentState) -> dict:
         )
         return {"documents": documents, "tools_used": tools_used}
 
-    llm = _get_llm().bind_tools(AGENT_TOOLS)
-    response = llm.invoke([
-        SystemMessage(content="Select the best tool(s) to gather facts for the user question."),
-        HumanMessage(
-            content=TOOL_SELECTION_PROMPT.format(question=query, department=department or "none")
-        ),
-    ])
+    with time_stage("retrieve.tool_select"):
+        llm = _get_llm().bind_tools(AGENT_TOOLS)
+        response = llm.invoke([
+            SystemMessage(content="Select the best tool(s) to gather facts for the user question."),
+            HumanMessage(
+                content=TOOL_SELECTION_PROMPT.format(question=query, department=department or "none")
+            ),
+        ])
 
     documents: list[Document] = []
     tools_used: list[str] = []
@@ -271,7 +283,8 @@ def execute_tools(state: AgentState) -> dict:
         documents, tools_used = _fallback_vector_search(query, state.get("department"))
 
     if not documents and "lookup_structured_record" not in tools_used:
-        structured_raw = lookup_structured_data(query)
+        with time_stage("retrieve.structured"):
+            structured_raw = lookup_structured_data(query)
         structured_docs = _text_to_documents(
             structured_raw, tool_name="lookup_structured_record", query=query
         )
@@ -341,7 +354,7 @@ def grade_documents(state: AgentState) -> dict:
 
 
 def generate_answer(state: AgentState) -> dict:
-    llm = _get_llm()
+    llm = _get_llm(streaming=True)
     question = state.get("rewritten_question") or state["question"]
     docs = state.get("graded_documents") or state.get("documents", [])
     context = _format_context(docs)

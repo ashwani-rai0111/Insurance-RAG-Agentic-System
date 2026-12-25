@@ -90,6 +90,7 @@ Open http://127.0.0.1:7861
 | POST | `/api/v1/documents/upload` | Upload PDF, DOCX, or TXT (optional extra docs) |
 | GET | `/api/v1/documents` | List ingested document chunks |
 | POST | `/api/v1/chat/query` | Ask a question (RAG agent) |
+| POST | `/api/v1/chat/stream` | Same question, streamed as server-sent events |
 
 ### Ingest synthetic insurance data
 
@@ -105,6 +106,14 @@ curl -X POST http://localhost:8000/api/v1/data/synthetic/ingest \
 curl -X POST http://localhost:8000/api/v1/chat/query \
   -H "Content-Type: application/json" \
   -d '{"question": "Who are the top 3 best employees?"}'
+
+Stream the same answer as it is written (`event: status`, `event: token`, `event: done`):
+
+```bash
+curl -N -X POST http://localhost:8000/api/v1/chat/stream \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Who are the top 3 best employees?"}'
+```
 ```
 
 ### Check data stats

@@ -2,6 +2,7 @@ from langchain_core.tools import tool
 
 from app.config import settings
 from app.retrieval.reranker import rerank_documents
+from app.retrieval.timing import time_stage
 
 
 @tool
@@ -22,7 +23,8 @@ def search_knowledge_base(query: str, department: str = "") -> str:
     else:
         from app.retrieval.vectorstore import similarity_search
 
-        docs = similarity_search(query, department=dept)
+        with time_stage("retrieve.vector_query"):
+            docs = similarity_search(query, department=dept)
 
     reranked = rerank_documents(query, docs)
 

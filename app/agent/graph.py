@@ -1,5 +1,6 @@
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
@@ -64,6 +65,7 @@ def _timed_node(name: str, fn: Callable[[AgentState], dict]) -> Callable[[AgentS
         out = fn(state) or {}
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         timings = dict(state.get("step_timings") or {})
+        timings.update(out.get("step_timings") or {})
         timings[name] = timings.get(name, 0.0) + elapsed_ms
         return {**out, "step_timings": timings}
 
@@ -120,8 +122,23 @@ def format_step_timings(step_timings: dict[str, float] | None) -> str:
     return " · ".join(parts)
 
 
-def run_agent(question: str, department: str | None = None) -> dict:
-    initial_state: AgentState = {
+ANSWER_NODES = {"generate_answer", "direct_answer", "out_of_scope_answer"}
+
+NODE_STATUS = {
+    "classify_query": ("classify", "Understanding your question…"),
+    "rewrite_query": ("rewrite", "Clarifying your question…"),
+    "execute_tools": ("retrieve", "Searching the knowledge base…"),
+    "retry_retrieve": ("retry", "Searching again…"),
+    "grade_documents": ("grade", "Checking which sources match…"),
+    "generate_answer": ("generate", "Writing the answer…"),
+    "verify_citations": ("verify", "Checking the answer…"),
+    "direct_answer": ("generate", "Writing the answer…"),
+    "out_of_scope_answer": ("generate", "Writing the answer…"),
+}
+
+
+def _initial_state(question: str, department: str | None) -> AgentState:
+    return {
         "question": question,
         "department": department,
         "route": "",
@@ -137,6 +154,95 @@ def run_agent(question: str, department: str | None = None) -> dict:
         "step_timings": {},
         "messages": [],
     }
+
+
+def _message_text(message: Any) -> str:
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type", "text") == "text":
+                parts.append(str(block.get("text") or ""))
+        return "".join(parts)
+    return ""
+
+
+def _visible_delta(displayed: str, text: str) -> tuple[str, str]:
+    """Return updated displayed text and the new suffix to show."""
+    if not text or text == displayed or (displayed and displayed.startswith(text)):
+        return displayed, ""
+    if displayed and text.startswith(displayed):
+        return text, text[len(displayed):]
+    return displayed + text, text
+
+
+def _public_result(result: dict, displayed: str) -> dict:
+    return {
+        "answer": result.get("answer") or displayed,
+        "sources": list(result.get("sources") or []),
+        "route": result.get("route") or "factual_lookup",
+        "tools_used": list(result.get("tools_used") or []),
+        "retrieval_retries": result.get("retrieval_retries", 0),
+        "verification_retries": result.get("verification_retries", 0),
+        "step_timings": dict(result.get("step_timings") or {}),
+        "citations_valid": bool(result.get("citations_valid", False)),
+    }
+
+
+def translate_agent_stream(
+    chunks: Iterable[tuple[str, Any]],
+    *,
+    max_verification_retries: int,
+) -> Iterator[dict]:
+    """Turn LangGraph stream chunks into status, token, reset, and done events."""
+    displayed = ""
+    latest_values: dict | None = None
+
+    for mode, payload in chunks:
+        if mode == "tasks":
+            if not isinstance(payload, dict) or "result" in payload:
+                continue
+            stage = NODE_STATUS.get(payload.get("name"))
+            if stage:
+                yield {"type": "status", "stage": stage[0], "label": stage[1]}
+            continue
+
+        if mode == "messages":
+            if not isinstance(payload, tuple) or len(payload) != 2:
+                continue
+            message, metadata = payload
+            node = metadata.get("langgraph_node") if isinstance(metadata, dict) else None
+            if node not in ANSWER_NODES:
+                continue
+            displayed, delta = _visible_delta(displayed, _message_text(message))
+            if delta:
+                yield {"type": "token", "text": delta}
+            continue
+
+        if mode == "updates" and isinstance(payload, dict):
+            for node_name, update in payload.items():
+                if node_name != "verify_citations" or not isinstance(update, dict):
+                    continue
+                if update.get("citations_valid") is not False:
+                    continue
+                retries = int(update.get("verification_retries") or 0)
+                if retries < max_verification_retries:
+                    displayed = ""
+                    yield {"type": "reset"}
+            continue
+
+        if mode == "values" and isinstance(payload, dict):
+            latest_values = payload
+
+    yield {"type": "done", **_public_result(latest_values or {}, displayed)}
+
+
+def run_agent(question: str, department: str | None = None) -> dict:
+    initial_state = _initial_state(question, department)
 
     started = time.perf_counter()
     result = agent_graph.invoke(initial_state)
@@ -155,3 +261,26 @@ def run_agent(question: str, department: str | None = None) -> dict:
         "latency_ms": latency_ms,
         "step_timings": step_timings,
     }
+
+
+def stream_agent(question: str, department: str | None = None) -> Iterator[dict]:
+    """Yield status, token, and reset events, then one done event.
+
+    Tokens are emitted as soon as an answer node starts writing, so the client
+    can show text before citation checking finishes.
+    """
+    started = time.perf_counter()
+    chunks = agent_graph.stream(
+        _initial_state(question, department),
+        stream_mode=["tasks", "messages", "updates", "values"],
+    )
+    for event in translate_agent_stream(
+        chunks,
+        max_verification_retries=settings.max_verification_retries,
+    ):
+        if event["type"] == "done":
+            event = {
+                **event,
+                "latency_ms": (time.perf_counter() - started) * 1000.0,
+            }
+        yield event
